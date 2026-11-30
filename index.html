@@ -81,8 +81,9 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .row .val{min-width:28px;text-align:center}
 .pb.on{background:var(--gold);color:var(--dark)}
 .tools{grid-area:tools;display:flex;gap:6px}
-.tools .pb{font-size:9px;min-width:84px;text-align:center;padding:9px 8px 8px}
-.tools #tEdit{margin-left:auto;color:var(--c,var(--ink))}
+.tools .pb{font-size:9px;flex:1;min-width:0;text-align:center;padding:9px 4px 8px}
+.tools #tEdit{color:var(--c,var(--ink))}
+.tools .pb.open{background:var(--gold);color:var(--dark)}
 .tools #tMute.on{background:var(--gold);color:var(--dark)}
 .clearall{position:relative;width:84px;height:44px;padding:0;overflow:hidden;font-size:9px;color:#FF7A90;flex:none}
 .clearall .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#FF4D6D}
@@ -93,6 +94,14 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .meter i{flex:1;background:var(--off)}
 .meter i.lit{background:var(--c);box-shadow:inset -2px -2px 0 rgba(0,0,0,.3)}
 .pb.warn{color:#FF7A90}
+/* mixer: every layer's volume in one place */
+.mix{display:flex;flex-direction:column;gap:8px}
+.mrow{display:grid;grid-template-columns:minmax(0,92px) minmax(0,1fr) 44px;gap:8px;align-items:center;--c:var(--ink)}
+.mrow .nm{font-size:8px;display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;color:var(--c)}
+.mrow .nm i{flex:none;width:10px;height:10px;background:var(--c)}
+.mrow .meter{max-width:none;height:38px}
+.mrow .pb{width:44px;height:38px;padding:0;font-size:9px;display:grid;place-items:center}
+.mrow.muted .meter{opacity:.4}
 .pb.done{margin-left:auto;background:var(--gold);color:var(--dark)}
 
 /* phone sideways: controls in a left column */
@@ -118,6 +127,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
   <div class="tools" id="tools">
     <button class="pb" id="tMute">MUTE</button>
     <button class="pb warn" id="tClear">CLEAR</button>
+    <button class="pb" id="tMix" aria-label="Mixer: every layer's volume">MIX</button>
     <button class="pb" id="tEdit">EDIT</button>
   </div>
   <div class="stage" id="stage">
@@ -336,15 +346,32 @@ function renderLayers(){
     b.style.setProperty('--c',COLORS[l.color%COLORS.length]);
     b.innerHTML='<i></i><span></span>'; b.querySelector('span').textContent=SOUNDS[l.sound].n.toUpperCase();
     b.setAttribute('aria-label',`${SOUNDS[l.sound].n} layer${l.mute?' (muted)':''}${l.id===S.sel?', tap for options':''}`);
-    b.onclick=()=>{ if(l.id===S.sel) openSheet('edit'); else {S.sel=l.id; save(); closeSheet(); renderAll();} };
+    b.onclick=()=>{ if(l.id===S.sel){ openSheet('edit'); renderTools(); } else {S.sel=l.id; save(); closeSheet(); renderAll();} };
     box.appendChild(b);
   });
   const add=document.createElement('button'); add.className='pb chip add'; add.textContent='+'; add.setAttribute('aria-label','Add a layer');
-  add.disabled=S.layers.length>=MAXL; add.onclick=()=>openSheet('add'); box.prepend(add); // + stays visible at the front
+  add.disabled=S.layers.length>=MAXL; add.onclick=()=>{openSheet('add'); renderTools();}; box.prepend(add); // + stays visible at the front
 }
-let armed=null;
+let armed=null, sheetMode=null;
+function openMix(){
+  armed=null; sheetMode='mix'; const sh=$('sheet'); sh.style.setProperty('--c','var(--gold)');
+  sh.innerHTML='<h2><i></i>MIX</h2><div class="mix"></div><div class="row"><button class="pb done" data-a="done">DONE</button></div>';
+  const box=sh.querySelector('.mix');
+  S.layers.forEach(l=>{
+    const r=document.createElement('div'); r.className='mrow'+(l.mute?' muted':''); r.style.setProperty('--c',COLORS[l.color%COLORS.length]);
+    r.innerHTML='<span class="nm"><i></i><span></span></span><div class="meter" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="'+VMAX+'"></div><button class="pb">M</button>';
+    const name=SOUNDS[l.sound].n.toUpperCase(); r.querySelector('.nm span').textContent=name;
+    const m=r.querySelector('.meter'); m.setAttribute('aria-label',name+' volume'); buildMeter(m,l);
+    const mb=r.querySelector('.pb'); const paintMute=()=>{mb.classList.toggle('on',l.mute); mb.setAttribute('aria-pressed',String(l.mute)); r.classList.toggle('muted',l.mute);};
+    mb.setAttribute('aria-label','Mute '+name); paintMute();
+    mb.onclick=()=>{l.mute=!l.mute; save(); paintMute(); renderLayers(); renderTools(); renderGrid();};
+    box.appendChild(r);
+  });
+  sh.querySelector('[data-a]').onclick=()=>{closeSheet(); renderTools();};
+  sh.hidden=false;
+}
 function openSheet(mode){
-  armed=null; const sh=$('sheet'), l=cur(), edit=mode==='edit';
+  armed=null; sheetMode=mode; const sh=$('sheet'), l=cur(), edit=mode==='edit';
   const col=edit?COLORS[l.color%COLORS.length]:'var(--gold)';
   sh.style.setProperty('--c',col);
   sh.innerHTML=`<h2><i></i>${edit?SOUNDS[l.sound].n.toUpperCase():'NEW LAYER'}</h2><div class="sounds"></div>`+
@@ -382,10 +409,10 @@ function buildMeter(m,l){ // 8 pixel bars; tap or drag across to set the level, 
   m.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowUp'){e.preventDefault(); setV((l.vol??6)+1,true);} if(e.key==='ArrowLeft'||e.key==='ArrowDown'){e.preventDefault(); setV((l.vol??6)-1,true);}});
   paintM();
 }
-function closeSheet(){$('sheet').hidden=true; armed=null;}
+function closeSheet(){$('sheet').hidden=true; armed=null; sheetMode=null;}
 function act(a,b){
   const l=cur();
-  if(a==='done') return closeSheet();
+  if(a==='done'){ closeSheet(); renderTools(); return; }
   if(a==='od'||a==='ou'){ l.oct=clamp(l.oct+(a==='ou'?1:-1),1,7); save(); openSheet('edit'); audition(l,0); return; }
   if(a==='mute'){ l.mute=!l.mute; save(); openSheet('edit'); renderAll(); return; }
   if(a==='clear'||a==='del'){ // tap twice: the first tap arms it
@@ -407,16 +434,19 @@ function renderTools(){
   const l=cur(); $('tools').style.setProperty('--c',COLORS[l.color%COLORS.length]);
   $('tMute').classList.toggle('on',l.mute); $('tMute').textContent=l.mute?'MUTED':'MUTE'; $('tMute').setAttribute('aria-pressed',String(l.mute));
   clearTimeout(clearArm); clearArm=null; $('tClear').textContent='CLEAR';
-  $('tEdit').setAttribute('aria-expanded',String(!$('sheet').hidden));
+  const sm=$('sheet').hidden?null:sheetMode;
+  $('tEdit').classList.toggle('open',sm==='edit'); $('tEdit').setAttribute('aria-expanded',String(sm==='edit'));
+  $('tMix').classList.toggle('open',sm==='mix'); $('tMix').setAttribute('aria-expanded',String(sm==='mix'));
 }
 function renderAll(){ renderLayers(); renderTools(); renderGrid(); $('bpm').textContent=S.bpm; }
-$('tMute').onclick=()=>{ const l=cur(); l.mute=!l.mute; save(); renderAll(); };
+$('tMute').onclick=()=>{ const l=cur(); l.mute=!l.mute; save(); renderAll(); if(sheetMode==='mix') openMix(); };
 $('tClear').onclick=()=>{ // tap twice: the first tap arms it for a moment
   const l=cur();
   if(!clearArm){ $('tClear').textContent='SURE?'; clearArm=setTimeout(()=>{clearArm=null; $('tClear').textContent='CLEAR';},2500); return; }
   l.hits=Array(ROWS).fill(0); save(); renderAll();
 };
-$('tEdit').onclick=()=>{ if($('sheet').hidden) openSheet('edit'); else closeSheet(); renderTools(); };
+$('tEdit').onclick=()=>{ if(sheetMode==='edit') closeSheet(); else openSheet('edit'); renderTools(); };
+$('tMix').onclick=()=>{ if(sheetMode==='mix') closeSheet(); else openMix(); renderTools(); };
 $('play').onclick=()=>playing?stop():start();
 function nudge(d){ S.bpm=clamp(S.bpm+d,40,240); $('bpm').textContent=S.bpm; save(); }
 [['slower',-1],['faster',1]].forEach(([id,d])=>{ // hold to keep changing

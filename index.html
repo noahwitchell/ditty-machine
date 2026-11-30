@@ -28,8 +28,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--pix);font-
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none;overflow:hidden}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:pan-x pan-y}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-.app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:12px;
-  grid-template-areas:"layers" "stage" "bar";max-width:600px;margin:0 auto;
+.app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;gap:10px;
+  grid-template-areas:"layers" "tools" "stage" "bar";max-width:600px;margin:0 auto;
   padding:calc(12px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
 
 /* chunky pixel buttons */
@@ -80,6 +80,10 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .row .lbl{color:var(--muted);font-size:8px;margin-right:4px}
 .row .val{min-width:28px;text-align:center}
 .pb.on{background:var(--gold);color:var(--dark)}
+.tools{grid-area:tools;display:flex;gap:6px}
+.tools .pb{font-size:9px;min-width:84px;text-align:center;padding:9px 8px 8px}
+.tools #tEdit{margin-left:auto;color:var(--c,var(--ink))}
+.tools #tMute.on{background:var(--gold);color:var(--dark)}
 .clearall{position:relative;width:84px;height:44px;padding:0;overflow:hidden;font-size:9px;color:#FF7A90;flex:none}
 .clearall .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#FF4D6D}
 .clearall .t{position:relative}
@@ -93,13 +97,15 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 
 /* phone sideways: controls in a left column */
 @media (orientation:landscape) and (max-height:520px){
-  .app{max-width:none;grid-template-columns:150px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"layers stage" "bar stage";
+  .app{max-width:none;grid-template-columns:150px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto;grid-template-areas:"layers stage" "tools stage" "bar stage";
     padding:calc(8px + env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));gap:10px}
   .layers{flex-direction:column;overflow-x:hidden;overflow-y:auto}
   .chip{width:100%}
   .bar{flex-direction:column;align-items:stretch;gap:8px}
   .play{width:100%;height:44px}
   .clearall{width:100%;height:36px}
+  .tools .pb{min-width:0;flex:1;padding:8px 2px 7px;font-size:8px}
+  .tools #tEdit{margin-left:0}
   .tempo{justify-content:space-between}
   .tempo .pb{width:36px;height:36px}
   .bpm{min-width:0}
@@ -109,13 +115,18 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 
 <div class="app">
   <div class="layers" id="layers" role="toolbar" aria-label="Layers"></div>
+  <div class="tools" id="tools">
+    <button class="pb" id="tMute">MUTE</button>
+    <button class="pb warn" id="tClear">CLEAR</button>
+    <button class="pb" id="tEdit">EDIT</button>
+  </div>
   <div class="stage" id="stage">
     <div class="grid" id="grid" role="grid" aria-label="Steps"></div>
     <div class="sheet" id="sheet" hidden></div>
   </div>
   <div class="bar">
     <button class="play" id="play" aria-label="Play"></button>
-    <button class="pb clearall" id="clearAll" aria-label="Clear all notes: press and hold"><span class="fill"></span><span class="t">CLEAR</span></button>
+    <button class="pb clearall" id="clearAll" aria-label="New song, clears every layer: press and hold"><span class="fill"></span><span class="t">NEW</span></button>
     <div class="tempo">
       <button class="pb" id="slower" aria-label="Slower">-</button>
       <div class="bpm"><b id="bpm">120</b><span>BPM</span></div>
@@ -339,7 +350,7 @@ function openSheet(mode){
   sh.innerHTML=`<h2><i></i>${edit?SOUNDS[l.sound].n.toUpperCase():'NEW LAYER'}</h2><div class="sounds"></div>`+
     (edit?`<div class="row"><span class="lbl">VOLUME</span><div class="meter" id="meter" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="${VMAX}" aria-valuenow="${l.vol??6}" tabindex="0"></div></div>
     <div class="row" id="octRow"><span class="lbl">OCTAVE</span><button class="pb" data-a="od">-</button><span class="val">${l.oct}</span><button class="pb" data-a="ou">+</button></div>
-    <div class="row"><button class="pb${l.mute?' on':''}" data-a="mute">${l.mute?'MUTED':'MUTE'}</button><button class="pb warn" data-a="clear">CLEAR</button><button class="pb warn" data-a="del"${S.layers.length<2?' disabled':''}>DELETE</button><button class="pb done" data-a="done">DONE</button></div>`
+    <div class="row"><button class="pb warn" data-a="del"${S.layers.length<2?' disabled':''}>DELETE</button><button class="pb done" data-a="done">DONE</button></div>`
     :`<div class="row"><button class="pb done" data-a="done">CANCEL</button></div>`);
   const box=sh.querySelector('.sounds');
   for(const [k,snd] of Object.entries(SOUNDS)){
@@ -391,7 +402,21 @@ function renderPlay(){
   b.innerHTML=playing?'<svg viewBox="0 0 10 10"><rect x="2" y="2" width="6" height="6" fill="currentColor"/></svg>'
     :'<svg viewBox="0 0 10 10"><path d="M3 1h1v1h1v1h1v1h1v2h-1v1h-1v1h-1v1h-1z" fill="currentColor"/></svg>';
 }
-function renderAll(){ renderLayers(); renderGrid(); $('bpm').textContent=S.bpm; }
+let clearArm=null;
+function renderTools(){
+  const l=cur(); $('tools').style.setProperty('--c',COLORS[l.color%COLORS.length]);
+  $('tMute').classList.toggle('on',l.mute); $('tMute').textContent=l.mute?'MUTED':'MUTE'; $('tMute').setAttribute('aria-pressed',String(l.mute));
+  clearTimeout(clearArm); clearArm=null; $('tClear').textContent='CLEAR';
+  $('tEdit').setAttribute('aria-expanded',String(!$('sheet').hidden));
+}
+function renderAll(){ renderLayers(); renderTools(); renderGrid(); $('bpm').textContent=S.bpm; }
+$('tMute').onclick=()=>{ const l=cur(); l.mute=!l.mute; save(); renderAll(); };
+$('tClear').onclick=()=>{ // tap twice: the first tap arms it for a moment
+  const l=cur();
+  if(!clearArm){ $('tClear').textContent='SURE?'; clearArm=setTimeout(()=>{clearArm=null; $('tClear').textContent='CLEAR';},2500); return; }
+  l.hits=Array(ROWS).fill(0); save(); renderAll();
+};
+$('tEdit').onclick=()=>{ if($('sheet').hidden) openSheet('edit'); else closeSheet(); renderTools(); };
 $('play').onclick=()=>playing?stop():start();
 function nudge(d){ S.bpm=clamp(S.bpm+d,40,240); $('bpm').textContent=S.bpm; save(); }
 [['slower',-1],['faster',1]].forEach(([id,d])=>{ // hold to keep changing
@@ -407,21 +432,21 @@ const caLabel=t=>{caT.textContent=t;};
 const resetFill=()=>{caFill.style.transition='none'; caFill.style.width='0';};
 ca.addEventListener('pointerdown',e=>{
   if(undoSnap){ S.layers.forEach(l=>{if(undoSnap[l.id]) l.hits=undoSnap[l.id];}); undoSnap=null; clearTimeout(undoT);
-    ca.classList.remove('undo'); caLabel('CLEAR'); save(); renderAll(); return; }
+    ca.classList.remove('undo'); caLabel('NEW'); save(); renderAll(); return; }
   try{ca.setPointerCapture(e.pointerId);}catch(_){}
   clearTimeout(hintT); ca.classList.add('holding'); caLabel('HOLD...');
   resetFill(); void caFill.offsetWidth; caFill.style.transition=`width ${HOLD}ms linear`; caFill.style.width='100%';
   holdT=setTimeout(clearAll,HOLD);
 });
 const letGo=()=>{ if(!holdT) return; clearTimeout(holdT); holdT=null; ca.classList.remove('holding'); resetFill();
-  caLabel('HOLD IT'); hintT=setTimeout(()=>{if(!undoSnap) caLabel('CLEAR');},1300); };
+  caLabel('HOLD IT'); hintT=setTimeout(()=>{if(!undoSnap) caLabel('NEW');},1300); };
 ca.addEventListener('pointerup',letGo); ca.addEventListener('pointercancel',letGo);
 function clearAll(){
   holdT=null; undoSnap={};
   S.layers.forEach(l=>{undoSnap[l.id]=l.hits.slice(); l.hits=Array(ROWS).fill(0);});
   save(); closeSheet(); renderAll(); resetFill(); ca.classList.remove('holding'); ca.classList.add('undo'); caLabel('UNDO');
   try{navigator.vibrate&&navigator.vibrate(30);}catch(_){}
-  clearTimeout(undoT); undoT=setTimeout(()=>{undoSnap=null; ca.classList.remove('undo'); caLabel('CLEAR');},6000);
+  clearTimeout(undoT); undoT=setTimeout(()=>{undoSnap=null; ca.classList.remove('undo'); caLabel('NEW');},6000);
 }
 document.addEventListener('keydown',e=>{ if(e.code==='Space'){e.preventDefault(); playing?stop():start();} if(e.key==='Escape') closeSheet(); });
 // keep the page itself from zooming

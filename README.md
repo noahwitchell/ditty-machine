@@ -1,11 +1,12 @@
 # Ditty Machine
 
-A phone-first piano-roll step sequencer for short musical ditties. One `index.html`, no build step; every sound is synthesised with the Web Audio API.
+A lo-fi, 8-bit step sequencer for short video-game ditties. One `index.html`, no build step; every sound is synthesised with the Web Audio API and crushed down to chiptune grit.
 
-- Stack instruments: keys, mellotron, tuned percussion, synths, retro game tones, two drum kits
-- Draw notes on a 12-note grid, drag for long notes, tap a note to move it up/down an octave
-- Grid from 1/4 to 1/32, 1–8 bars, any BPM
-- Tap/drag the ruler to move or scrub the playhead; loop a bar or section from the strip above it
+- Layers: one per sound (square, pulse, bass, wave, arp, blip, coin, jump, power-up, zap, bubble, 8-bit drums)
+- A 12-note x 16-step grid of switches: tap a square on or off, drag to flip a run
+- Play and tempo, nothing else
+
+The earlier full-featured version (long notes, octaves, loops, scrubbing, zoom, real instruments) lives at [/full](https://noahwitchell.github.io/ditty-machine/full/).
 
 Live: https://noahwitchell.github.io/ditty-machine/
 

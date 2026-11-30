@@ -80,6 +80,9 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .row .lbl{color:var(--muted);font-size:8px;margin-right:4px}
 .row .val{min-width:28px;text-align:center}
 .pb.on{background:var(--gold);color:var(--dark)}
+.meter{flex:1;max-width:320px;display:flex;align-items:flex-end;gap:4px;height:44px;padding:4px 6px;background:var(--panel);box-shadow:inset 3px 3px 0 rgba(0,0,0,.4);touch-action:none;cursor:pointer}
+.meter i{flex:1;background:var(--off)}
+.meter i.lit{background:var(--c);box-shadow:inset -2px -2px 0 rgba(0,0,0,.3)}
 .pb.warn{color:#FF7A90}
 .pb.done{margin-left:auto;background:var(--gold);color:var(--dark)}
 
@@ -133,7 +136,7 @@ const has=(l,p,s)=>(l.hits[p]>>s)&1;
 /* ---------- state ---------- */
 let S, sel;
 function example(){
-  const L=(id,sound,oct,color,pairs)=>{const hits=Array(ROWS).fill(0); pairs.forEach(([p,s])=>hits[p]|=1<<s); return {id,sound,oct,color,mute:false,hits};};
+  const L=(id,sound,oct,color,pairs)=>{const hits=Array(ROWS).fill(0); pairs.forEach(([p,s])=>hits[p]|=1<<s); return {id,sound,oct,color,vol:6,mute:false,hits};};
   const drums=[[0,0],[0,6],[0,8],[0,11],[1,4],[1,12],[5,14]]; for(let s=0;s<14;s+=2) drums.push([4,s]);
   return {bpm:120,nextId:5,sel:1,layers:[
     L(1,'square',5,0,[[4,0],[7,2],[9,4],[7,6],[5,8],[4,10],[2,12],[7,14]]),
@@ -168,10 +171,14 @@ function bus(l){
   if(!b){
     const pre=ctx.createGain(), sh=ctx.createWaveShaper(), post=ctx.createGain(); pre.gain.value=3; post.gain.value=.3;
     const N=4096, curve=new Float32Array(N), Q=16; for(let i=0;i<N;i++){const x=i/(N-1)*2-1; curve[i]=Math.round(x*Q)/Q;} sh.curve=curve;
-    pre.connect(sh); sh.connect(post); post.connect(master); b=pre; buses.set(l.id,b);
+    const vol=ctx.createGain(); pre.connect(sh); sh.connect(post); post.connect(vol); vol.connect(master);
+    b={pre,vol}; buses.set(l.id,b);
   }
-  return b;
+  b.vol.gain.value=volGain(l);
+  return b.pre;
 }
+const VMAX=8;
+const volGain=l=>Math.pow((l.vol??6)/6,1.6); // level 6 = normal, 8 = loudest, 0 = silent
 const mtof=m=>440*Math.pow(2,(m-69)/12);
 function osc(type,f){const o=ctx.createOscillator(); if(typeof type==='string') o.type=type; else o.setPeriodicWave(type); o.frequency.value=f; return o;}
 function src(buf){const s=ctx.createBufferSource(); s.buffer=buf; s.loop=true; return s;}
@@ -323,7 +330,8 @@ function openSheet(mode){
   const col=edit?COLORS[l.color%COLORS.length]:'var(--gold)';
   sh.style.setProperty('--c',col);
   sh.innerHTML=`<h2><i></i>${edit?SOUNDS[l.sound].n.toUpperCase():'NEW LAYER'}</h2><div class="sounds"></div>`+
-    (edit?`<div class="row" id="octRow"><span class="lbl">OCTAVE</span><button class="pb" data-a="od">-</button><span class="val">${l.oct}</span><button class="pb" data-a="ou">+</button></div>
+    (edit?`<div class="row"><span class="lbl">VOLUME</span><div class="meter" id="meter" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="${VMAX}" aria-valuenow="${l.vol??6}" tabindex="0"></div></div>
+    <div class="row" id="octRow"><span class="lbl">OCTAVE</span><button class="pb" data-a="od">-</button><span class="val">${l.oct}</span><button class="pb" data-a="ou">+</button></div>
     <div class="row"><button class="pb${l.mute?' on':''}" data-a="mute">${l.mute?'MUTED':'MUTE'}</button><button class="pb warn" data-a="clear">CLEAR</button><button class="pb warn" data-a="del"${S.layers.length<2?' disabled':''}>DELETE</button><button class="pb done" data-a="done">DONE</button></div>`
     :`<div class="row"><button class="pb done" data-a="done">CANCEL</button></div>`);
   const box=sh.querySelector('.sounds');
@@ -332,14 +340,29 @@ function openSheet(mode){
     b.onclick=()=>{
       if(edit){ l.sound=k; l.oct=snd.oct||l.oct; save(); openSheet('edit'); renderAll(); audition(l,0); }
       else{ const used=new Set(S.layers.map(x=>x.color)); let c=0; while(used.has(c)&&c<COLORS.length) c++;
-        const nl={id:S.nextId++,sound:k,oct:snd.oct,color:c%COLORS.length,mute:false,hits:Array(ROWS).fill(0)};
+        const nl={id:S.nextId++,sound:k,oct:snd.oct,color:c%COLORS.length,vol:6,mute:false,hits:Array(ROWS).fill(0)};
         S.layers.push(nl); S.sel=nl.id; save(); closeSheet(); renderAll(); audition(nl,0); }
     };
     box.appendChild(b);
   }
   if(edit&&isDrum(l)) sh.querySelector('#octRow').hidden=true;
+  if(edit) buildMeter(sh.querySelector('#meter'),l);
   sh.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>act(b.dataset.a,b));
   sh.hidden=false;
+}
+function buildMeter(m,l){ // 8 pixel bars; tap or drag across to set the level, tap the lowest lit bar again for silence
+  for(let i=1;i<=VMAX;i++){const b=document.createElement('i'); b.dataset.v=i; b.style.height=(8+i*3)+'px'; m.appendChild(b);}
+  const paintM=()=>{const v=l.vol??6; m.querySelectorAll('i').forEach(b=>b.classList.toggle('lit',+b.dataset.v<=v)); m.setAttribute('aria-valuenow',v);};
+  const setV=(v,sound)=>{v=clamp(v,0,VMAX); if(v===(l.vol??6)&&!sound) return; l.vol=v; paintM(); if(ctx) bus(l); save(); if(sound&&v>0) audition(l,0);};
+  const at=e=>{const r=m.getBoundingClientRect(); return clamp(Math.ceil((e.clientX-r.left)/r.width*VMAX),1,VMAX);};
+  let down=false, moved=false, startV=0;
+  m.addEventListener('pointerdown',e=>{ensureAudio(); down=true; moved=false; try{m.setPointerCapture(e.pointerId);}catch(_){} startV=at(e);
+    setV(startV===1&&(l.vol??6)===1?0:startV,true);});
+  m.addEventListener('pointermove',e=>{if(!down) return; const v=at(e); if(v!==startV){moved=true; startV=v; setV(v,false);}});
+  const up=()=>{if(down&&moved&&(l.vol??6)>0) audition(l,0); down=false;};
+  m.addEventListener('pointerup',up); m.addEventListener('pointercancel',up);
+  m.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowUp'){e.preventDefault(); setV((l.vol??6)+1,true);} if(e.key==='ArrowLeft'||e.key==='ArrowDown'){e.preventDefault(); setV((l.vol??6)-1,true);}});
+  paintM();
 }
 function closeSheet(){$('sheet').hidden=true; armed=null;}
 function act(a,b){

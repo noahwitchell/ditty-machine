@@ -65,7 +65,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .play svg{width:20px;height:20px;shape-rendering:crispEdges}
 .tempo{display:flex;align-items:center;gap:6px}
 .tempo .pb{width:44px;height:44px;font-size:14px;display:grid;place-items:center;padding:0}
-.bpm{min-width:84px;text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center}
+.bpm{min-width:70px;text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center}
 .bpm b{font-size:16px;font-weight:400}
 .bpm span{font-size:8px;color:var(--muted)}
 
@@ -80,6 +80,11 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .row .lbl{color:var(--muted);font-size:8px;margin-right:4px}
 .row .val{min-width:28px;text-align:center}
 .pb.on{background:var(--gold);color:var(--dark)}
+.clearall{position:relative;width:84px;height:44px;padding:0;overflow:hidden;font-size:9px;color:#FF7A90;flex:none}
+.clearall .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#FF4D6D}
+.clearall .t{position:relative}
+.clearall.holding{color:var(--ink)}
+.clearall.undo{background:var(--gold);color:var(--dark)}
 .meter{flex:1;max-width:320px;display:flex;align-items:flex-end;gap:4px;height:44px;padding:4px 6px;background:var(--panel);box-shadow:inset 3px 3px 0 rgba(0,0,0,.4);touch-action:none;cursor:pointer}
 .meter i{flex:1;background:var(--off)}
 .meter i.lit{background:var(--c);box-shadow:inset -2px -2px 0 rgba(0,0,0,.3)}
@@ -94,6 +99,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
   .chip{width:100%}
   .bar{flex-direction:column;align-items:stretch;gap:8px}
   .play{width:100%;height:44px}
+  .clearall{width:100%;height:36px}
   .tempo{justify-content:space-between}
   .tempo .pb{width:36px;height:36px}
   .bpm{min-width:0}
@@ -109,6 +115,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
   </div>
   <div class="bar">
     <button class="play" id="play" aria-label="Play"></button>
+    <button class="pb clearall" id="clearAll" aria-label="Clear all notes: press and hold"><span class="fill"></span><span class="t">CLEAR</span></button>
     <div class="tempo">
       <button class="pb" id="slower" aria-label="Slower">-</button>
       <div class="bpm"><b id="bpm">120</b><span>BPM</span></div>
@@ -393,6 +400,29 @@ function nudge(d){ S.bpm=clamp(S.bpm+d,40,240); $('bpm').textContent=S.bpm; save
   b.addEventListener('pointerdown',()=>{nudge(d); t1=setTimeout(()=>{t2=setInterval(()=>nudge(d*2),70);},380);});
   ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,end));
 });
+/* clear everything: press and hold ~1s; then UNDO for a few seconds */
+const ca=$('clearAll'), caFill=ca.querySelector('.fill'), caT=ca.querySelector('.t'), HOLD=1100;
+let holdT=null, undoSnap=null, undoT=null, hintT=null;
+const caLabel=t=>{caT.textContent=t;};
+const resetFill=()=>{caFill.style.transition='none'; caFill.style.width='0';};
+ca.addEventListener('pointerdown',e=>{
+  if(undoSnap){ S.layers.forEach(l=>{if(undoSnap[l.id]) l.hits=undoSnap[l.id];}); undoSnap=null; clearTimeout(undoT);
+    ca.classList.remove('undo'); caLabel('CLEAR'); save(); renderAll(); return; }
+  try{ca.setPointerCapture(e.pointerId);}catch(_){}
+  clearTimeout(hintT); ca.classList.add('holding'); caLabel('HOLD...');
+  resetFill(); void caFill.offsetWidth; caFill.style.transition=`width ${HOLD}ms linear`; caFill.style.width='100%';
+  holdT=setTimeout(clearAll,HOLD);
+});
+const letGo=()=>{ if(!holdT) return; clearTimeout(holdT); holdT=null; ca.classList.remove('holding'); resetFill();
+  caLabel('HOLD IT'); hintT=setTimeout(()=>{if(!undoSnap) caLabel('CLEAR');},1300); };
+ca.addEventListener('pointerup',letGo); ca.addEventListener('pointercancel',letGo);
+function clearAll(){
+  holdT=null; undoSnap={};
+  S.layers.forEach(l=>{undoSnap[l.id]=l.hits.slice(); l.hits=Array(ROWS).fill(0);});
+  save(); closeSheet(); renderAll(); resetFill(); ca.classList.remove('holding'); ca.classList.add('undo'); caLabel('UNDO');
+  try{navigator.vibrate&&navigator.vibrate(30);}catch(_){}
+  clearTimeout(undoT); undoT=setTimeout(()=>{undoSnap=null; ca.classList.remove('undo'); caLabel('CLEAR');},6000);
+}
 document.addEventListener('keydown',e=>{ if(e.code==='Space'){e.preventDefault(); playing?stop():start();} if(e.key==='Escape') closeSheet(); });
 // keep the page itself from zooming
 ['gesturestart','gesturechange','gestureend'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
